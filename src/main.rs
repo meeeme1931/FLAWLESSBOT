@@ -25,24 +25,10 @@ async fn user_has_perm(
     perm: serenity::Permissions,
 ) -> bool {
     match guild_id.member(ctx.http(), ctx.author().id).await {
-        Ok(member) => {
-            if let Some(guild) = ctx.guild() {
-                guild
-                    .user_permissions_in(
-                        ctx.guild_channel()
-                            .await
-                            .as_ref()
-                            .map(|c| c.base())
-                            .unwrap_or_else(|| {
-                                guild.channels.values().next().unwrap()
-                            }),
-                        &member,
-                    )
-                    .contains(perm)
-            } else {
-                false
-            }
-        }
+        Ok(member) => member
+            .permissions(ctx.cache())
+            .map(|perms| perms.contains(perm))
+            .unwrap_or(false),
         Err(_) => false,
     }
 }
@@ -184,9 +170,7 @@ async fn kick(
     }
 
     let motivo = razon.unwrap_or_else(|| "Sin motivo especificado".to_string());
-    let res = guild_id.kick_with_reason(ctx.http(), user.id, &motivo).await;
-
-    match res {
+    match guild_id.kick_with_reason(ctx.http(), user.id, &motivo).await {
         Ok(_) => {
             ctx.say(format!("**{}** (`{}`) fue expulsado. Motivo: {}", user.name, user.id, motivo))
                 .await?;
