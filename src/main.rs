@@ -50,8 +50,7 @@ async fn help(ctx: PoiseContext<'_>) -> Result<(), PoiseError> {
         • `/say <mensaje>` — Envía un mensaje con el bot.\n\
         • `/kick <usuario> [razon]` — Expulsa a un miembro.\n\
         • `/ban <usuario> [razon]` — Banea a un miembro.\n\
-        • `/unban <user_id>` — Quita el baneo por ID de usuario.\n\
-        • `/timeout <usuario> <minutos> [razon]` — Aísla temporalmente a un miembro.";
+        • `/unban <user_id>` — Quita el baneo por ID de usuario.";
     ctx.say(texto).await?;
     Ok(())
 }
@@ -247,58 +246,6 @@ async fn unban(
     Ok(())
 }
 
-/// Aísla temporalmente (timeout) a un miembro en minutos
-#[poise::command(slash_command, guild_only)]
-async fn timeout(
-    ctx: PoiseContext<'_>,
-    #[description = "Miembro a aislar"] user: serenity::User,
-    #[description = "Duración en minutos (1 a 40320)"] minutos: i64,
-    #[description = "Motivo"] razon: Option<String>,
-) -> Result<(), PoiseError> {
-    if !user_has_perm(&ctx, serenity::Permissions::MODERATE_MEMBERS).await {
-        ctx.say("Necesitas el permiso **Moderar miembros**.").await?;
-        return Ok(());
-    }
-
-    if !(1..=40320).contains(&minutos) {
-        ctx.say("La duración debe estar entre **1** y **40320** minutos (28 días).").await?;
-        return Ok(());
-    }
-
-    let guild_id = match ctx.guild_id() {
-        Some(id) => id,
-        None => return Ok(()),
-    };
-
-    let until = serenity::Timestamp::from_unix_timestamp(
-        serenity::Timestamp::now().unix_timestamp() + minutos * 60,
-    )
-    .map_err(|e| BotError::Internal(e.to_string()))?;
-
-    let until_str = until
-        .to_rfc3339()
-        .map_err(|e| BotError::Internal(e.to_string()))?;
-
-    let motivo = razon.unwrap_or_else(|| "Sin motivo especificado".to_string());
-    let edit_member = serenity::EditMember::new()
-        .disable_communication_until(until_str)
-        .audit_log_reason(&motivo);
-
-    match guild_id.edit_member(ctx.http(), user.id, edit_member).await {
-        Ok(_) => {
-            ctx.say(format!(
-                "**{}** (`{}`) aislado por **{} min**. Motivo: {}",
-                user.name, user.id, minutos, motivo
-            ))
-            .await?;
-        }
-        Err(e) => {
-            ctx.say(format!("No pude aplicar timeout a **{}**: {}", user.name, e)).await?;
-        }
-    }
-    Ok(())
-}
-
 #[tokio::main]
 async fn main() -> Result<(), BotError> {
     let _ = dotenvy::dotenv();
@@ -350,7 +297,6 @@ async fn main() -> Result<(), BotError> {
                 kick(),
                 ban(),
                 unban(),
-                timeout(),
             ],
             ..Default::default()
         })
