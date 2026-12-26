@@ -41,17 +41,24 @@ async fn help(ctx: PoiseContext<'_>) -> Result<(), PoiseError> {
 /// Muestra información básica del servidor actual
 #[poise::command(slash_command, guild_only)]
 async fn serverinfo(ctx: PoiseContext<'_>) -> Result<(), PoiseError> {
-    let guild = match ctx.guild() {
-        Some(g) => g.clone(),
+    let guild_id = match ctx.guild_id() {
+        Some(id) => id,
         None => {
             ctx.say("Este comando solo funciona dentro de un servidor.").await?;
             return Ok(());
         }
     };
 
+    let (guild_name, member_count) = {
+        match ctx.guild() {
+            Some(g) => (g.name.clone(), g.member_count),
+            None => ("Servidor".to_string(), 0),
+        }
+    };
+
     let respuesta = format!(
         "**Servidor:** {}\n**ID:** `{}`\n**Miembros:** {}",
-        guild.name, guild.id, guild.member_count
+        guild_name, guild_id, member_count
     );
     ctx.say(respuesta).await?;
     Ok(())
@@ -63,12 +70,16 @@ async fn userinfo(
     ctx: PoiseContext<'_>,
     #[description = "Usuario a consultar"] user: Option<serenity::User>,
 ) -> Result<(), PoiseError> {
-    let target = user.as_ref().unwrap_or_else(|| ctx.author());
+    let (user_name, user_id, is_bot) = {
+        let target = user.as_ref().unwrap_or_else(|| ctx.author());
+        (target.name.clone(), target.id, target.bot)
+    };
+
     let respuesta = format!(
         "**Usuario:** {}\n**ID:** `{}`\n**¿Es bot?:** {}",
-        target.name,
-        target.id,
-        if target.bot { "Sí" } else { "No" }
+        user_name,
+        user_id,
+        if is_bot { "Sí" } else { "No" }
     );
     ctx.say(respuesta).await?;
     Ok(())
