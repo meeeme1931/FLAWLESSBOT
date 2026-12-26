@@ -275,9 +275,13 @@ async fn timeout(
     )
     .map_err(|e| BotError::Internal(e.to_string()))?;
 
+    let until_str = until
+        .to_rfc3339()
+        .map_err(|e| BotError::Internal(e.to_string()))?;
+
     let motivo = razon.unwrap_or_else(|| "Sin motivo especificado".to_string());
     let edit_member = serenity::EditMember::new()
-        .disable_communication_until(until.to_rfc3339())
+        .disable_communication_until(until_str)
         .audit_log_reason(&motivo);
 
     match guild_id.edit_member(ctx.http(), user.id, edit_member).await {
