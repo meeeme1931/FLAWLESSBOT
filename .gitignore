@@ -1,1 +1,7 @@
-
+.env
+target/
+node_modules/
+__pycache__/
+*.db
+*.sqlite
+*.sqlite3
