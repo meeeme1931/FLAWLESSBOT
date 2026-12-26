@@ -21,16 +21,14 @@ async fn health_check() -> &'static str {
 
 async fn user_has_perm(
     ctx: &PoiseContext<'_>,
-    guild_id: serenity::GuildId,
     perm: serenity::Permissions,
 ) -> bool {
-    match guild_id.member(ctx.http(), ctx.author().id).await {
-        Ok(member) => member
-            .permissions(ctx.cache())
-            .map(|perms| perms.contains(perm))
-            .unwrap_or(false),
-        Err(_) => false,
+    if let Some(member) = ctx.author_member().await {
+        if let Some(perms) = member.permissions {
+            return perms.contains(perm);
+        }
     }
+    false
 }
 
 /// Comprueba si el bot está en línea
@@ -123,12 +121,7 @@ async fn say(
     ctx: PoiseContext<'_>,
     #[description = "Texto que dirá el bot"] mensaje: String,
 ) -> Result<(), PoiseError> {
-    let guild_id = match ctx.guild_id() {
-        Some(id) => id,
-        None => return Ok(()),
-    };
-
-    if !user_has_perm(&ctx, guild_id, serenity::Permissions::MANAGE_MESSAGES).await {
+    if !user_has_perm(&ctx, serenity::Permissions::MANAGE_MESSAGES).await {
         ctx.say("Necesitas el permiso **Gestionar mensajes** para usar `/say`.").await?;
         return Ok(());
     }
@@ -153,15 +146,15 @@ async fn kick(
     #[description = "Miembro a expulsar"] user: serenity::User,
     #[description = "Motivo de la expulsión"] razon: Option<String>,
 ) -> Result<(), PoiseError> {
+    if !user_has_perm(&ctx, serenity::Permissions::KICK_MEMBERS).await {
+        ctx.say("Necesitas el permiso **Expulsar miembros**.").await?;
+        return Ok(());
+    }
+
     let guild_id = match ctx.guild_id() {
         Some(id) => id,
         None => return Ok(()),
     };
-
-    if !user_has_perm(&ctx, guild_id, serenity::Permissions::KICK_MEMBERS).await {
-        ctx.say("Necesitas el permiso **Expulsar miembros**.").await?;
-        return Ok(());
-    }
 
     let bot_id = ctx.cache().current_user().id;
     if user.id == ctx.author().id || user.id == bot_id {
@@ -189,15 +182,15 @@ async fn ban(
     #[description = "Miembro a banear"] user: serenity::User,
     #[description = "Motivo del baneo"] razon: Option<String>,
 ) -> Result<(), PoiseError> {
+    if !user_has_perm(&ctx, serenity::Permissions::BAN_MEMBERS).await {
+        ctx.say("Necesitas el permiso **Banear miembros**.").await?;
+        return Ok(());
+    }
+
     let guild_id = match ctx.guild_id() {
         Some(id) => id,
         None => return Ok(()),
     };
-
-    if !user_has_perm(&ctx, guild_id, serenity::Permissions::BAN_MEMBERS).await {
-        ctx.say("Necesitas el permiso **Banear miembros**.").await?;
-        return Ok(());
-    }
 
     let bot_id = ctx.cache().current_user().id;
     if user.id == ctx.author().id || user.id == bot_id {
@@ -206,7 +199,7 @@ async fn ban(
     }
 
     let motivo = razon.unwrap_or_else(|| "Sin motivo especificado".to_string());
-    match guild_id.ban(ctx.http(), user.id, 0, Some(&motivo)).await {
+    match guild_id.ban_with_reason(ctx.http(), user.id, 0, &motivo).await {
         Ok(_) => {
             ctx.say(format!("**{}** (`{}`) fue baneado. Motivo: {}", user.name, user.id, motivo))
                 .await?;
@@ -224,15 +217,15 @@ async fn unban(
     ctx: PoiseContext<'_>,
     #[description = "ID de usuario a desbanear"] user_id: String,
 ) -> Result<(), PoiseError> {
+    if !user_has_perm(&ctx, serenity::Permissions::BAN_MEMBERS).await {
+        ctx.say("Necesitas el permiso **Banear miembros**.").await?;
+        return Ok(());
+    }
+
     let guild_id = match ctx.guild_id() {
         Some(id) => id,
         None => return Ok(()),
     };
-
-    if !user_has_perm(&ctx, guild_id, serenity::Permissions::BAN_MEMBERS).await {
-        ctx.say("Necesitas el permiso **Banear miembros**.").await?;
-        return Ok(());
-    }
 
     let parsed_id: u64 = match user_id.trim().parse() {
         Ok(id) => id,
@@ -262,12 +255,7 @@ async fn timeout(
     #[description = "Duración en minutos (1 a 40320)"] minutos: i64,
     #[description = "Motivo"] razon: Option<String>,
 ) -> Result<(), PoiseError> {
-    let guild_id = match ctx.guild_id() {
-        Some(id) => id,
-        None => return Ok(()),
-    };
-
-    if !user_has_perm(&ctx, guild_id, serenity::Permissions::MODERATE_MEMBERS).await {
+    if !user_has_perm(&ctx, serenity::Permissions::MODERATE_MEMBERS).await {
         ctx.say("Necesitas el permiso **Moderar miembros**.").await?;
         return Ok(());
     }
@@ -277,6 +265,11 @@ async fn timeout(
         return Ok(());
     }
 
+    let guild_id = match ctx.guild_id() {
+        Some(id) => id,
+        None => return Ok(()),
+    };
+
     let until = serenity::Timestamp::from_unix_timestamp(
         serenity::Timestamp::now().unix_timestamp() + minutos * 60,
     )
@@ -284,7 +277,7 @@ async fn timeout(
 
     let motivo = razon.unwrap_or_else(|| "Sin motivo especificado".to_string());
     let edit_member = serenity::EditMember::new()
-        .disable_communication_until(until.format())
+        .disable_communication_until(until.to_rfc3339())
         .audit_log_reason(&motivo);
 
     match guild_id.edit_member(ctx.http(), user.id, edit_member).await {
