@@ -19,9 +19,58 @@ async fn health_check() -> &'static str {
     "ok"
 }
 
+/// Comprueba si el bot está en línea
 #[poise::command(slash_command)]
 async fn ping(ctx: PoiseContext<'_>) -> Result<(), PoiseError> {
     ctx.say("Pong! Bot conectado y funcionando.").await?;
+    Ok(())
+}
+
+/// Muestra la lista de comandos disponibles
+#[poise::command(slash_command)]
+async fn help(ctx: PoiseContext<'_>) -> Result<(), PoiseError> {
+    let texto = "**Comandos de FLAWLESSBOT:**\n\
+        • `/ping` — Comprueba que el bot esté activo.\n\
+        • `/help` — Muestra este menú de ayuda.\n\
+        • `/serverinfo` — Información básica del servidor.\n\
+        • `/userinfo [usuario]` — Información de un usuario.";
+    ctx.say(texto).await?;
+    Ok(())
+}
+
+/// Muestra información básica del servidor actual
+#[poise::command(slash_command, guild_only)]
+async fn serverinfo(ctx: PoiseContext<'_>) -> Result<(), PoiseError> {
+    let guild = match ctx.guild() {
+        Some(g) => g.clone(),
+        None => {
+            ctx.say("Este comando solo funciona dentro de un servidor.").await?;
+            return Ok(());
+        }
+    };
+
+    let respuesta = format!(
+        "**Servidor:** {}\n**ID:** `{}`\n**Miembros:** {}",
+        guild.name, guild.id, guild.member_count
+    );
+    ctx.say(respuesta).await?;
+    Ok(())
+}
+
+/// Muestra información básica de un usuario
+#[poise::command(slash_command)]
+async fn userinfo(
+    ctx: PoiseContext<'_>,
+    #[description = "Usuario a consultar"] user: Option<serenity::User>,
+) -> Result<(), PoiseError> {
+    let target = user.as_ref().unwrap_or_else(|| ctx.author());
+    let respuesta = format!(
+        "**Usuario:** {}\n**ID:** `{}`\n**¿Es bot?:** {}",
+        target.name,
+        target.id,
+        if target.bot { "Sí" } else { "No" }
+    );
+    ctx.say(respuesta).await?;
     Ok(())
 }
 
@@ -66,7 +115,7 @@ async fn main() -> Result<(), BotError> {
 
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
-            commands: vec![ping()],
+            commands: vec![ping(), help(), serverinfo(), userinfo()],
             ..Default::default()
         })
         .setup(move |ctx, ready, framework| {
